@@ -80,7 +80,7 @@ export default async function imagesRoutes(app) {
         accentColor: body.accent_color,
         width: Number(body.width) || 1280,
         height: Number(body.height) || 720,
-        overlayOpacity: body.overlay_opacity !== undefined ? Number(body.overlay_opacity) : 0.42,
+        overlayOpacity: body.overlay_opacity !== undefined ? Number(body.overlay_opacity) : 0.54,
         stripSizeSuffix: body.strip_size_suffix !== false,
       });
       reply.header('Content-Type', 'image/png');
