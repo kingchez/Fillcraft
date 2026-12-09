@@ -1,11 +1,26 @@
 import { resolveImageUrl } from '../services/imageFetch.js';
 import { normalizeProductImage } from '../render/imageUtils.js';
 import { renderFeaturedCollage } from '../render/featuredCollage.js';
+import { renderScrapbookCollage } from '../render/scrapbookCollage.js';
+
+function parseProducts(body) {
+  const rawList = Array.isArray(body.products) ? body.products : Array.isArray(body.images) ? body.images : [];
+  return rawList
+    .map((item) => {
+      if (typeof item === 'string') return { image_url: item, name: '' };
+      if (!item || typeof item !== 'object') return null;
+      const image_url = item.image_url || item.url || item.thumbnail || item.src;
+      if (!image_url) return null;
+      return {
+        image_url,
+        name: item.name || item.title || item.label || '',
+      };
+    })
+    .filter(Boolean);
+}
 
 export default async function imagesRoutes(app) {
   // POST /api/images/normalize
-  // Body: { image_url, canvas_size?, canvas_width?, canvas_height?, background_color?, max_content_ratio?, strip_size_suffix?, fit? }
-  // Response: image/png, streamed directly back. Nothing is written to disk.
   app.post('/normalize', { preHandler: app.requireApiKey }, async (req, reply) => {
     const {
       image_url,
@@ -41,53 +56,72 @@ export default async function imagesRoutes(app) {
   });
 
   // POST /api/images/featured
-  // Body: {
-  //   products: [{ image_url, name? }, ...], // or images: [...]
-  //   title?, title_line_1?, title_line_2?,
-  //   top_text?, bottom_text?, brand_text?,
-  //   accent_color?, width?, height?, overlay_opacity?, strip_size_suffix?
-  // }
-  // Response: image/png, streamed directly back. Nothing is written to disk.
+  // Supports template: "vlog" (default, max 4) or "scrapbook" (max 6)
   app.post('/featured', { preHandler: app.requireApiKey }, async (req, reply) => {
     const body = req.body || {};
-    const rawList = Array.isArray(body.products) ? body.products : Array.isArray(body.images) ? body.images : [];
-    const products = rawList
-      .map((item) => {
-        if (typeof item === 'string') return { image_url: item, name: '' };
-        if (!item || typeof item !== 'object') return null;
-        const image_url = item.image_url || item.url || item.thumbnail || item.src;
-        if (!image_url) return null;
-        return {
-          image_url,
-          name: item.name || item.title || item.label || '',
-        };
-      })
-      .filter(Boolean);
+    const products = parseProducts(body);
 
     if (!products.length) {
       return reply.code(400).send({ error: 'products array with at least one image_url is required' });
     }
 
     try {
-      const output = await renderFeaturedCollage({
+      const output =
+        body.template === 'scrapbook'
+          ? await renderScrapbookCollage({
+              products,
+              title: body.title,
+              brandText: body.brand_text,
+              width: Number(body.width) || 1280,
+              height: Number(body.height) || 720,
+              stripSizeSuffix: body.strip_size_suffix !== false,
+            })
+          : await renderFeaturedCollage({
+              products,
+              title: body.title,
+              titleLine1: body.title_line_1,
+              titleLine2: body.title_line_2,
+              topText: body.top_text,
+              bottomText: body.bottom_text,
+              brandText: body.brand_text,
+              accentColor: body.accent_color,
+              width: Number(body.width) || 1280,
+              height: Number(body.height) || 720,
+              overlayOpacity: body.overlay_opacity !== undefined ? Number(body.overlay_opacity) : 0.54,
+              stripSizeSuffix: body.strip_size_suffix !== false,
+            });
+      reply.header('Content-Type', 'image/png');
+      return reply.send(output);
+    } catch (err) {
+      req.log.error(err);
+      return reply.code(500).send({ error: 'featured_render_failed', message: err.message });
+    }
+  });
+
+  // POST /api/images/scrapbook
+  // Renders the Beige Brown Refined Scrapbook Collage (up to 6 images + center writing)
+  app.post('/scrapbook', { preHandler: app.requireApiKey }, async (req, reply) => {
+    const body = req.body || {};
+    const products = parseProducts(body);
+
+    if (!products.length) {
+      return reply.code(400).send({ error: 'products array with at least one image_url is required' });
+    }
+
+    try {
+      const output = await renderScrapbookCollage({
         products,
         title: body.title,
-        titleLine1: body.title_line_1,
-        titleLine2: body.title_line_2,
-        topText: body.top_text,
-        bottomText: body.bottom_text,
         brandText: body.brand_text,
-        accentColor: body.accent_color,
         width: Number(body.width) || 1280,
         height: Number(body.height) || 720,
-        overlayOpacity: body.overlay_opacity !== undefined ? Number(body.overlay_opacity) : 0.54,
         stripSizeSuffix: body.strip_size_suffix !== false,
       });
       reply.header('Content-Type', 'image/png');
       return reply.send(output);
     } catch (err) {
       req.log.error(err);
-      return reply.code(500).send({ error: 'featured_render_failed', message: err.message });
+      return reply.code(500).send({ error: 'scrapbook_render_failed', message: err.message });
     }
   });
 }
