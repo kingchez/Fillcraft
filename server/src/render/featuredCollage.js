@@ -97,36 +97,8 @@ export function computeLayout(count, width, height) {
 }
 
 /**
- * Samples the average corner color of an image so "contain" padding blends
- * seamlessly with the product photo's own background (no harsh box or blurry halo).
- */
-function sampleCornerColor(img) {
-  try {
-    const c = createCanvas(16, 16);
-    const g = c.getContext('2d');
-    g.drawImage(img, 0, 0, 16, 16);
-    const data = g.getImageData(0, 0, 16, 16).data;
-    const corners = [0, 15 * 4, (15 * 16) * 4, (15 * 16 + 15) * 4];
-    let r = 0, gr = 0, b = 0, count = 0;
-    for (const idx of corners) {
-      const a = data[idx + 3];
-      if (a > 20) {
-        r += data[idx];
-        gr += data[idx + 1];
-        b += data[idx + 2];
-        count++;
-      }
-    }
-    if (count === 0) return '#FFFFFF';
-    return `rgb(${Math.round(r / count)}, ${Math.round(gr / count)}, ${Math.round(b / count)})`;
-  } catch {
-    return '#FFFFFF';
-  }
-}
-
-/**
- * Draws a product image into its cell using seamless "contain" normalization
- * so 100% of the product is visible with zero cropping and zero visible borders.
+ * Draws a product image into its stipulated cell area using "contain" normalization
+ * on a white (#FFFFFF) background, fitting width or height as close as possible.
  */
 function drawContainedCell(ctx, img, cell) {
   const { x, y, w, h } = cell;
@@ -135,12 +107,12 @@ function drawContainedCell(ctx, img, cell) {
   ctx.rect(x, y, w, h);
   ctx.clip();
 
-  // Fill cell with the image's own edge/corner background color for a seamless look
-  ctx.fillStyle = sampleCornerColor(img);
+  // White background for normalized contain cell
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(x, y, w, h);
 
-  // Contain-normalized foreground product (all parts visible, zero cropping)
-  const scale = Math.min((w * 0.94) / img.width, (h * 0.94) / img.height);
+  // Fit as close as possible to the cell's width or height while keeping 100% contained
+  const scale = Math.min(w / img.width, h / img.height);
   const dw = img.width * scale;
   const dh = img.height * scale;
   const dx = x + (w - dw) / 2;
@@ -449,17 +421,17 @@ export async function renderFeaturedCollage({
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
 
-  // Solid black base
-  ctx.fillStyle = '#000000';
+  // White base
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, width, height);
 
-  // 1. Render grid cells with seamless contain-normalized product images (no border lines)
+  // 1. Render grid cells with white-background contain-normalized product images (full height/width fit)
   const cells = computeLayout(images.length, width, height);
   for (let i = 0; i < cells.length; i++) {
     drawContainedCell(ctx, images[i], cells[i]);
   }
 
-  // 2. Canva-style dark shade on top of all images (matches Canva's 0.55 opacity on #000000)
+  // 2. Canva-style dark shade on top of all images
   ctx.fillStyle = `rgba(0, 0, 0, ${overlayOpacity})`;
   ctx.fillRect(0, 0, width, height);
 
