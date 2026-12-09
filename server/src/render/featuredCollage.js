@@ -10,6 +10,9 @@ const loadedFonts = new Set();
 const DISPLAY_FONT = 'DynaPuff';
 const BODY_FONT = 'Quicksand';
 
+const MAX_TOP_CHARS = 18;
+const MAX_BOTTOM_CHARS = 24;
+
 /**
  * Fetches and registers a Google Font into @napi-rs/canvas once per process.
  */
@@ -40,17 +43,27 @@ async function ensureGoogleFont(family, weights = '400;500;600;700') {
 }
 
 /**
- * Computes grid cells (x, y, w, h, slot) for 1..6 products:
+ * Picks up to `max` items at random using Fisher-Yates shuffle.
+ */
+function pickRandomProducts(products, max = 4) {
+  if (products.length <= max) return products;
+  const copy = [...products];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, max);
+}
+
+/**
+ * Computes grid cells (x, y, w, h, slot) for 1..4 products (max 4):
  * - 1: full canvas
  * - 2: left & right
  * - 3: left tall (1) + right top/bottom (2)
  * - 4: 2x2 grid (top-left, top-right, bottom-left, bottom-right)
- * - 5: 3 top + 2 bottom (leaves bottom-center clean for the brand pill)
- * - 6+: 3 top + 3 bottom
  */
 export function computeLayout(count, width, height) {
   const w2 = width / 2;
-  const w3 = width / 3;
   const h2 = height / 2;
 
   if (count <= 1) {
@@ -69,31 +82,109 @@ export function computeLayout(count, width, height) {
       { x: w2, y: h2, w: w2, h: h2, slot: 'bottomRight' },
     ];
   }
-  if (count === 4) {
-    return [
-      { x: 0, y: 0, w: w2, h: h2, slot: 'topLeft' },
-      { x: w2, y: 0, w: w2, h: h2, slot: 'topRight' },
-      { x: 0, y: h2, w: w2, h: h2, slot: 'bottomLeft' },
-      { x: w2, y: h2, w: w2, h: h2, slot: 'bottomRight' },
-    ];
-  }
-  if (count === 5) {
-    return [
-      { x: 0, y: 0, w: w3, h: h2, slot: 'topLeft' },
-      { x: w3, y: 0, w: w3, h: h2, slot: 'topMid' },
-      { x: w3 * 2, y: 0, w: w3, h: h2, slot: 'topRight' },
-      { x: 0, y: h2, w: w2, h: h2, slot: 'bottomLeft' },
-      { x: w2, y: h2, w: w2, h: h2, slot: 'bottomRight' },
-    ];
-  }
   return [
-    { x: 0, y: 0, w: w3, h: h2, slot: 'topLeft' },
-    { x: w3, y: 0, w: w3, h: h2, slot: 'topMid' },
-    { x: w3 * 2, y: 0, w: w3, h: h2, slot: 'topRight' },
-    { x: 0, y: h2, w: w3, h: h2, slot: 'bottomLeft' },
-    { x: w3, y: h2, w: w3, h: h2, slot: 'bottomMid' },
-    { x: w3 * 2, y: h2, w: w3, h: h2, slot: 'bottomRight' },
+    { x: 0, y: 0, w: w2, h: h2, slot: 'topLeft' },
+    { x: w2, y: 0, w: w2, h: h2, slot: 'topRight' },
+    { x: 0, y: h2, w: w2, h: h2, slot: 'bottomLeft' },
+    { x: w2, y: h2, w: w2, h: h2, slot: 'bottomRight' },
   ];
+}
+
+/**
+ * Fits a string within `maxChars` cleanly at word boundaries.
+ */
+function fitToMaxChars(text, maxChars) {
+  const clean = String(text || '').trim().replace(/\s+/g, ' ');
+  if (clean.length <= maxChars) return clean;
+  const words = clean.split(' ');
+  let out = '';
+  for (const w of words) {
+    const next = out ? `${out} ${w}` : w;
+    if (next.length <= maxChars) out = next;
+    else break;
+  }
+  return out || clean.slice(0, maxChars);
+}
+
+/**
+ * Converts a string to Title Case for the big centerpiece title.
+ */
+function toTitleCase(str) {
+  return String(str || '')
+    .trim()
+    .split(/\s+/)
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
+    .join(' ');
+}
+
+/**
+ * Splits a core phrase into 2 balanced lines for the centerpiece.
+ */
+function splitIntoTwoLines(phrase) {
+  const words = String(phrase || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return [words[0] || 'Viral', 'Finds'];
+  if (words.length === 2) return [words[0], words[1]];
+  const mid = Math.ceil(words.length / 2);
+  return [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+}
+
+/**
+ * Arranges a post title across Top Arc, Middle 2-line Title, and Bottom Arc:
+ * e.g. "20 bathroom gadget that will change your routine" ->
+ *   topText: "20"
+ *   line1: "Bathroom", line2: "Gadgets"
+ *   bottomText: "CHANGE YOUR ROUTINE" (trimmed to <= MAX_BOTTOM_CHARS)
+ */
+export function arrangeTitle(title, { topText, titleLine1, titleLine2, bottomText } = {}) {
+  const raw = String(title || 'Viral Finds').trim().replace(/\s+/g, ' ');
+
+  let resolvedTop = topText;
+  let resolvedBottom = bottomText;
+  let core = raw;
+
+  // 1. Extract leading number/qualifier (e.g. "20", "Top 10", "5 Best") for top arc
+  const leadMatch = core.match(/^((?:top\s+|best\s+)?\d+(?:\s+best|\s+must-have)?)\s+(.+)$/i);
+  if (leadMatch) {
+    if (!resolvedTop) resolvedTop = leadMatch[1].trim();
+    core = leadMatch[2].trim();
+  }
+
+  // 2. Extract trailing hook clause for bottom arc (e.g. "that will change your routine", "you need")
+  const hookMatch = core.match(/^(.+?)\s+(that\s+will\s+.+|that\s+you\s+.+|that\s+.+|you\s+need.*|to\s+upgrade.*|worth\s+.+|for\s+.+)$/i);
+  if (hookMatch && hookMatch[1].trim().length >= 3) {
+    core = hookMatch[1].trim();
+    if (!resolvedBottom) {
+      let hook = hookMatch[2].trim();
+      // Shorten verbose starter like "that will change your routine" -> "change your routine" if too long
+      if (hook.length > MAX_BOTTOM_CHARS) {
+        hook = hook.replace(/^that\s+(will\s+)?/i, '').trim();
+      }
+      if (hook.length > MAX_BOTTOM_CHARS) {
+        hook = 'THAT YOU NEED';
+      }
+      resolvedBottom = hook;
+    }
+  }
+
+  // 3. Fallbacks when title didn't have a leading number or trailing hook
+  if (!resolvedTop) resolvedTop = 'TOP PICKS';
+  if (!resolvedBottom) resolvedBottom = 'SHOP THE LOOK';
+
+  resolvedTop = fitToMaxChars(resolvedTop, MAX_TOP_CHARS).toUpperCase();
+  resolvedBottom = fitToMaxChars(resolvedBottom, MAX_BOTTOM_CHARS).toUpperCase();
+
+  let l1 = titleLine1;
+  let l2 = titleLine2;
+  if (!l1 && !l2) {
+    [l1, l2] = splitIntoTwoLines(toTitleCase(core));
+  }
+
+  return {
+    topText: resolvedTop,
+    line1: l1 || '',
+    line2: l2 || '',
+    bottomText: resolvedBottom,
+  };
 }
 
 /**
@@ -107,11 +198,9 @@ function drawContainedCell(ctx, img, cell) {
   ctx.rect(x, y, w, h);
   ctx.clip();
 
-  // White background for normalized contain cell
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(x, y, w, h);
 
-  // Fit as close as possible to the cell's width or height while keeping 100% contained
   const scale = Math.min(w / img.width, h / img.height);
   const dw = img.width * scale;
   const dh = img.height * scale;
@@ -189,7 +278,7 @@ function drawCurvedText(ctx, text, cx, cy, radius, direction, { font, color, let
 /**
  * Wraps a product name into at most 2 short lines so it never overflows its cell.
  */
-function wrapLabel(text, maxCharsPerLine = 16) {
+function wrapLabel(text, maxCharsPerLine = 17) {
   const clean = String(text || '').trim().replace(/\s+/g, ' ');
   if (!clean) return [];
   const words = clean.split(' ');
@@ -247,11 +336,11 @@ function drawCurvedArrow(ctx, x1, y1, cx, cy, x2, y2, color) {
  * avoiding the center title and bottom-center brand pill.
  */
 function drawCellCallout(ctx, cell, name, accentColor, fontFamily) {
-  const lines = wrapLabel(name, cell.w < 460 ? 14 : 17);
+  const lines = wrapLabel(name, 17);
   if (!lines.length) return;
 
   const { x, y, w, h, slot } = cell;
-  const fontSize = cell.w < 460 ? 23 : 27;
+  const fontSize = 27;
   const lineHeight = fontSize * 1.18;
 
   let lx, ly, rotDeg, ax1, ay1, acx, acy, ax2, ay2;
@@ -267,17 +356,6 @@ function drawCellCallout(ctx, cell, name, accentColor, fontFamily) {
       acy = y + h * 0.20;
       ax2 = x + w * 0.44;
       ay2 = y + h * 0.26;
-      break;
-    case 'topMid':
-      lx = x + w * 0.50;
-      ly = y + 48;
-      rotDeg = -4;
-      ax1 = x + w * 0.68;
-      ay1 = y + 72;
-      acx = x + w * 0.78;
-      acy = y + 115;
-      ax2 = x + w * 0.64;
-      ay2 = y + 145;
       break;
     case 'topRight':
       lx = x + w * 0.74;
@@ -300,17 +378,6 @@ function drawCellCallout(ctx, cell, name, accentColor, fontFamily) {
       acy = y + h * 0.28;
       ax2 = x + w * 0.42;
       ay2 = y + h * 0.28;
-      break;
-    case 'bottomMid':
-      lx = x + w * 0.50;
-      ly = y + h - 36;
-      rotDeg = 0;
-      ax1 = x + w * 0.22;
-      ay1 = y + h - 52;
-      acx = x + w * 0.14;
-      acy = y + h * 0.62;
-      ax2 = x + w * 0.28;
-      ay2 = y + h * 0.50;
       break;
     case 'bottomRight':
       lx = x + w * 0.72;
@@ -379,27 +446,15 @@ function drawCellCallout(ctx, cell, name, accentColor, fontFamily) {
 }
 
 /**
- * Splits a title into 2 balanced lines if line1/line2 aren't explicitly provided.
- */
-function splitTitle(title, line1, line2) {
-  if (line1 || line2) return [line1 || '', line2 || ''].filter(Boolean);
-  const words = String(title || 'VIRAL FINDS').trim().split(/\s+/);
-  if (words.length <= 1) return [words[0] || 'VIRAL', 'FINDS'];
-  if (words.length === 2) return [words[0], words[1]];
-  const mid = Math.ceil(words.length / 2);
-  return [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
-}
-
-/**
  * Renders the Canva-inspired multi-product featured thumbnail as a PNG buffer.
  */
 export async function renderFeaturedCollage({
   products = [],
-  title = 'Daily Finds',
+  title = 'Viral Finds',
   titleLine1,
   titleLine2,
-  topText = 'MY AESTHETIC',
-  bottomText = 'SHOP THE LOOK',
+  topText,
+  bottomText,
   brandText = 'Viral Shop',
   accentColor = '#FF9457',
   width = 1280,
@@ -412,7 +467,8 @@ export async function renderFeaturedCollage({
     ensureGoogleFont(BODY_FONT, '400;500;600'),
   ]);
 
-  const activeProducts = products.slice(0, 6);
+  // Max 4 products; if 4+, pick 4 at random
+  const activeProducts = pickRandomProducts(products, 4);
   const buffers = await Promise.all(
     activeProducts.map((p) => resolveImageUrl(p.image_url, stripSizeSuffix))
   );
@@ -425,7 +481,7 @@ export async function renderFeaturedCollage({
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, width, height);
 
-  // 1. Render grid cells with white-background contain-normalized product images (full height/width fit)
+  // 1. Render grid cells with white-background contain-normalized product images
   const cells = computeLayout(images.length, width, height);
   for (let i = 0; i < cells.length; i++) {
     drawContainedCell(ctx, images[i], cells[i]);
@@ -447,35 +503,39 @@ export async function renderFeaturedCollage({
   drawStarburst(ctx, width - 92, height - 84, 30, 10, 10, accentColor);
 
   // 5. Centerpiece: Top orange arc + 2-line playful white title + Bottom orange arc
+  const arranged = arrangeTitle(title, { topText, titleLine1, titleLine2, bottomText });
   const cx = width / 2;
-  drawCurvedText(ctx, topText, cx, 505, 355, 'up', {
+
+  drawCurvedText(ctx, arranged.topText, cx, 505, 355, 'up', {
     font: `500 38px "${BODY_FONT}", sans-serif`,
     color: accentColor,
     letterSpacing: 4.5,
   });
 
-  const [t1, t2] = splitTitle(title, titleLine1, titleLine2);
   ctx.save();
   ctx.font = `700 98px "${DISPLAY_FONT}", sans-serif`;
   ctx.fillStyle = '#FFFFFF';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  if (t2) {
-    const maxLineW = 540;
-    const widest = Math.max(ctx.measureText(t1).width, ctx.measureText(t2).width);
+  if (arranged.line2) {
+    const maxLineW = 560;
+    const widest = Math.max(
+      ctx.measureText(arranged.line1).width,
+      ctx.measureText(arranged.line2).width
+    );
     if (widest > maxLineW) {
-      const scaled = Math.max(54, Math.floor(98 * (maxLineW / widest)));
+      const scaled = Math.max(52, Math.floor(98 * (maxLineW / widest)));
       ctx.font = `700 ${scaled}px "${DISPLAY_FONT}", sans-serif`;
     }
-    ctx.fillText(t1, cx, 298);
-    ctx.fillText(t2, cx, 404);
+    ctx.fillText(arranged.line1, cx, 298);
+    ctx.fillText(arranged.line2, cx, 404);
   } else {
-    ctx.fillText(t1, cx, 352);
+    ctx.fillText(arranged.line1, cx, 352);
   }
   ctx.restore();
 
-  drawCurvedText(ctx, bottomText, cx, 195, 335, 'down', {
+  drawCurvedText(ctx, arranged.bottomText, cx, 195, 335, 'down', {
     font: `500 28px "${BODY_FONT}", sans-serif`,
     color: accentColor,
     letterSpacing: 3.5,
