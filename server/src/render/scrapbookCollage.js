@@ -96,12 +96,10 @@ function drawKraftScrap(ctx, x, y, w, h, rotDeg, color, seed) {
   ctx.fill();
   ctx.shadowColor = 'transparent';
 
-  // Subtle burnt/aged rough paper rim
   ctx.strokeStyle = 'rgba(118, 88, 60, 0.36)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Inner soft kraft fiber grain
   ctx.save();
   ctx.clip();
   ctx.strokeStyle = 'rgba(135, 105, 75, 0.08)';
@@ -143,21 +141,21 @@ function drawPlasterTape(ctx, cx, cy, w, h, angleDeg, color = 'rgba(212, 182, 14
 }
 
 /**
- * Draws the center lined notebook paper (wider than the brown banner so continuous
- * stripes remain visible on both left and right edges of the kraft strip).
+ * Draws the center lined notebook paper + wider torn brown kraft banner,
+ * leaving a subtle ~45-55px border of continuous stripes visible on both left & right.
  */
 function drawCenterNotebook(ctx, scaleX, scaleY) {
   const sx = (v) => v * scaleX;
   const sy = (v) => v * scaleY;
 
-  // 1. Wide tilted lined notebook sheet in center (x: 575..1345)
+  // 1. Wide tilted lined notebook sheet in center (x: 580..1340)
   ctx.save();
-  const nx = sx(575);
-  const ny = sy(98);
-  const nw = sx(770);
-  const nh = sy(884);
+  const nx = sx(580);
+  const ny = sy(94);
+  const nw = sx(760);
+  const nh = sy(892);
   ctx.translate(nx + nw / 2, ny + nh / 2);
-  ctx.rotate((-2.2 * Math.PI) / 180);
+  ctx.rotate((-2.0 * Math.PI) / 180);
   ctx.translate(-nw / 2, -nh / 2);
 
   traceTornRect(ctx, 0, 0, nw, nh, 7, 6);
@@ -181,104 +179,91 @@ function drawCenterNotebook(ctx, scaleX, scaleY) {
   ctx.restore();
   ctx.restore();
 
-  // 2. Narrower torn kraft/brown strip placed on top (x: 710..1210)
-  // Leaving ~80-110px of continuous notebook stripes visible on left & right!
-  const kx = sx(710);
-  const ky = sy(340);
-  const kw = sx(500);
-  const kh = sy(380);
-  drawKraftScrap(ctx, kx, ky, kw, kh, 0.4, '#e2d3be', 19);
+  // 2. Larger brown kraft banner (x: 648..1272, w: 624, h: 416)
+  // Leaves ~45-55px of continuous notebook stripes visible on left & right!
+  const kx = sx(648);
+  const ky = sy(324);
+  const kw = sx(624);
+  const kh = sy(416);
+  drawKraftScrap(ctx, kx, ky, kw, kh, 0.35, '#e2d3be', 19);
 }
 
 /**
  * Returns 1..6 product slots in 1920x1080 space.
- * Side columns sit outside x=[645..1275] so the center notebook stripes peek out
- * cleanly on both sides of the brown kraft banner.
- * Each slot specifies 1-2 partial rough kraft scraps (never all 4 sides) + optional plaster tape.
  */
 function getScrapbookSlots(count) {
-  // 6-product default (1 large + 2 small on left, 2 small + 1 large on right)
   const TL_LARGE = {
-    x: 42, y: 54, w: 585, h: 642, border: 7,
+    x: 40, y: 54, w: 576, h: 642, border: 7,
     scraps: [
-      { dx: -18, dy: -22, dw: 540, dh: 120, rot: -1.6, color: '#dfd1be' }, // top & left edge peek
+      { dx: -18, dy: -22, dw: 530, dh: 120, rot: -1.6, color: '#dfd1be' },
       { dx: -16, dy: 40, dw: 90, dh: 340, rot: 1.2, color: '#d7c6b0' },
     ],
     tape: { rx: 0.94, ry: 0.04, angle: -32 },
   };
   const BL_1 = {
-    x: 42, y: 722, w: 280, h: 300, border: 4,
-    scraps: [
-      { dx: -14, dy: -16, dw: 240, dh: 110, rot: 2.8, color: '#e4d6c4' }, // top-left peek
-    ],
+    x: 40, y: 722, w: 276, h: 300, border: 4,
+    scraps: [{ dx: -14, dy: -16, dw: 236, dh: 110, rot: 2.8, color: '#e4d6c4' }],
     tape: { rx: 0.12, ry: 0.95, angle: -36 },
   };
   const BL_2 = {
-    x: 347, y: 722, w: 280, h: 300, border: 4,
-    scraps: [
-      { dx: 40, dy: 210, dw: 255, dh: 105, rot: -2.2, color: '#dbccb8' }, // bottom-right peek
-    ],
+    x: 340, y: 722, w: 276, h: 300, border: 4,
+    scraps: [{ dx: 40, dy: 210, dw: 250, dh: 105, rot: -2.2, color: '#dbccb8' }],
     tape: { rx: 0.92, ry: 0.92, angle: -42 },
   };
   const TR_1 = {
-    x: 1293, y: 54, w: 280, h: 300, border: 4,
-    scraps: [
-      { dx: -18, dy: -18, dw: 230, dh: 125, rot: -2.5, color: '#e3d5c3' }, // top-left peek
-    ],
+    x: 1304, y: 54, w: 276, h: 300, border: 4,
+    scraps: [{ dx: -18, dy: -18, dw: 226, dh: 125, rot: -2.5, color: '#e3d5c3' }],
     tape: { rx: 0.08, ry: 0.08, angle: 28 },
   };
   const TR_2 = {
-    x: 1598, y: 54, w: 280, h: 300, border: 4,
-    scraps: [
-      { dx: 35, dy: -16, dw: 262, dh: 290, rot: 1.8, color: '#d9cab6' }, // top & right peek
-    ],
+    x: 1604, y: 54, w: 276, h: 300, border: 4,
+    scraps: [{ dx: 35, dy: -16, dw: 258, dh: 290, rot: 1.8, color: '#d9cab6' }],
     tape: { rx: 0.88, ry: 0.95, angle: 34 },
   };
   const BR_LARGE = {
-    x: 1293, y: 380, w: 585, h: 642, border: 7,
+    x: 1304, y: 380, w: 576, h: 642, border: 7,
     scraps: [
-      { dx: -20, dy: 240, dw: 140, dh: 420, rot: -1.4, color: '#ded0bd' }, // left & bottom peek
-      { dx: 220, dy: 530, dw: 382, dh: 132, rot: 1.1, color: '#d5c4ae' },
+      { dx: -20, dy: 240, dw: 140, dh: 420, rot: -1.4, color: '#ded0bd' },
+      { dx: 210, dy: 530, dw: 382, dh: 132, rot: 1.1, color: '#d5c4ae' },
     ],
     tape: { rx: 0.06, ry: 0.93, angle: 38 },
   };
 
-  // Stacked full-height halves for 2, 3, 4, 5 layouts
   const LEFT_FULL = {
-    x: 42, y: 84, w: 585, h: 912, border: 7,
+    x: 40, y: 84, w: 576, h: 912, border: 7,
     scraps: [
-      { dx: -18, dy: -20, dw: 500, dh: 140, rot: -1.5, color: '#dfd1be' },
+      { dx: -18, dy: -20, dw: 490, dh: 140, rot: -1.5, color: '#dfd1be' },
       { dx: -16, dy: 620, dw: 120, dh: 310, rot: 1.8, color: '#d8c7b1' },
     ],
     tape: { rx: 0.93, ry: 0.04, angle: -30 },
   };
   const RIGHT_FULL = {
-    x: 1293, y: 84, w: 585, h: 912, border: 7,
+    x: 1304, y: 84, w: 576, h: 912, border: 7,
     scraps: [
-      { dx: 110, dy: -18, dw: 495, dh: 130, rot: 1.4, color: '#e2d4c2' },
-      { dx: 480, dy: 610, dw: 122, dh: 320, rot: -1.6, color: '#d6c5af' },
+      { dx: 100, dy: -18, dw: 490, dh: 130, rot: 1.4, color: '#e2d4c2' },
+      { dx: 470, dy: 610, dw: 122, dh: 320, rot: -1.6, color: '#d6c5af' },
     ],
     tape: { rx: 0.07, ry: 0.94, angle: 34 },
   };
 
   const LEFT_TOP = {
-    x: 42, y: 54, w: 585, h: 468, border: 6,
-    scraps: [{ dx: -18, dy: -18, dw: 460, dh: 120, rot: -1.6, color: '#dfd1be' }],
+    x: 40, y: 54, w: 576, h: 468, border: 6,
+    scraps: [{ dx: -18, dy: -18, dw: 450, dh: 120, rot: -1.6, color: '#dfd1be' }],
     tape: { rx: 0.93, ry: 0.06, angle: -28 },
   };
   const LEFT_BOT = {
-    x: 42, y: 554, w: 585, h: 468, border: 6,
-    scraps: [{ dx: -16, dy: 340, dw: 420, dh: 145, rot: 1.4, color: '#d8c7b1' }],
+    x: 40, y: 554, w: 576, h: 468, border: 6,
+    scraps: [{ dx: -16, dy: 340, dw: 410, dh: 145, rot: 1.4, color: '#d8c7b1' }],
     tape: { rx: 0.08, ry: 0.92, angle: 32 },
   };
   const RIGHT_TOP = {
-    x: 1293, y: 54, w: 585, h: 468, border: 6,
-    scraps: [{ dx: 140, dy: -18, dw: 462, dh: 120, rot: 1.5, color: '#e2d4c2' }],
+    x: 1304, y: 54, w: 576, h: 468, border: 6,
+    scraps: [{ dx: 130, dy: -18, dw: 462, dh: 120, rot: 1.5, color: '#e2d4c2' }],
     tape: { rx: 0.07, ry: 0.06, angle: 28 },
   };
   const RIGHT_BOT = {
-    x: 1293, y: 554, w: 585, h: 468, border: 6,
-    scraps: [{ dx: 180, dy: 345, dw: 422, dh: 140, rot: -1.4, color: '#d6c5af' }],
+    x: 1304, y: 554, w: 576, h: 468, border: 6,
+    scraps: [{ dx: 170, dy: 345, dw: 422, dh: 140, rot: -1.4, color: '#d6c5af' }],
     tape: { rx: 0.92, ry: 0.92, angle: -34 },
   };
 
@@ -301,7 +286,6 @@ function drawScrapbookSlot(ctx, img, slot, scaleX, scaleY, seed) {
   const h = slot.h * scaleY;
   const border = (slot.border || 5) * Math.min(scaleX, scaleY);
 
-  // 1. Partial rough burnt-edge brown paper scraps (only on 1-2 edges)
   if (Array.isArray(slot.scraps)) {
     slot.scraps.forEach((sc, idx) => {
       drawKraftScrap(
@@ -317,7 +301,6 @@ function drawScrapbookSlot(ctx, img, slot, scaleX, scaleY, seed) {
     });
   }
 
-  // 2. White photo frame + subtle shadow
   ctx.save();
   ctx.fillStyle = '#FFFFFF';
   ctx.shadowColor = 'rgba(47, 37, 29, 0.14)';
@@ -326,7 +309,6 @@ function drawScrapbookSlot(ctx, img, slot, scaleX, scaleY, seed) {
   ctx.fillRect(x, y, w, h);
   ctx.shadowColor = 'transparent';
 
-  // 3. Contain-normalized product on #FFFFFF inside the frame
   const ix = x + border;
   const iy = y + border;
   const iw = w - border * 2;
@@ -348,7 +330,6 @@ function drawScrapbookSlot(ctx, img, slot, scaleX, scaleY, seed) {
   ctx.drawImage(img, dx, dy, dw, dh);
   ctx.restore();
 
-  // 4. Plaster / masking tape strip at the corner/edge
   if (slot.tape) {
     drawPlasterTape(
       ctx,
@@ -364,7 +345,7 @@ function drawScrapbookSlot(ctx, img, slot, scaleX, scaleY, seed) {
 /**
  * Wraps the title cleanly into lines that fit inside the center kraft banner.
  */
-function wrapCenterTitle(ctx, text, maxWidth, maxLines = 3) {
+function wrapCenterTitle(ctx, text, maxWidth, maxLines = 4) {
   const words = String(text || 'Viral Finds').trim().split(/\s+/).filter(Boolean);
   const lines = [];
   let current = '';
@@ -385,7 +366,7 @@ function wrapCenterTitle(ctx, text, maxWidth, maxLines = 3) {
 
 /**
  * Renders the Canva-inspired Beige Brown Refined Scrapbook Collage (DAHdPbPhiHg)
- * as a static PNG image for 1..6+ products (defaulting to 6 when >6).
+ * as a static PNG image for 1..6+ products (defaulting to 6 random picks when >6).
  */
 export async function renderScrapbookCollage({
   products = [],
@@ -416,7 +397,7 @@ export async function renderScrapbookCollage({
   ctx.fillStyle = '#f1efee';
   ctx.fillRect(0, 0, width, height);
 
-  // 2. Center lined notebook paper + narrower brown kraft banner (stripes visible on both sides)
+  // 2. Center lined notebook paper + wider brown kraft banner
   drawCenterNotebook(ctx, scaleX, scaleY);
 
   // 3. Product slots (2..6+ layouts)
@@ -425,18 +406,18 @@ export async function renderScrapbookCollage({
     drawScrapbookSlot(ctx, images[i], slots[i], scaleX, scaleY, i + 1);
   }
 
-  // 4. Center handwritten title (#2f251d) inside the kraft banner
+  // 4. Center handwritten title (#2f251d) inside the wider kraft banner (bigger font & more room)
   const centerX = width / 2;
-  const centerY = height / 2;
-  const maxTextW = 430 * scaleX;
-  const maxTextH = 300 * scaleY;
+  const centerY = 532 * scaleY;
+  const maxTextW = 550 * scaleX;
+  const maxTextH = 345 * scaleY;
 
-  let fontSize = Math.round(88 * scaleY);
+  let fontSize = Math.round(108 * scaleY);
   let lines = [];
-  while (fontSize >= Math.round(36 * scaleY)) {
+  while (fontSize >= Math.round(38 * scaleY)) {
     ctx.font = `400 ${fontSize}px "${SCRIPT_FONT}", cursive`;
-    lines = wrapCenterTitle(ctx, title, maxTextW, 3);
-    const totalH = lines.length * fontSize * 1.18;
+    lines = wrapCenterTitle(ctx, title, maxTextW, 4);
+    const totalH = lines.length * fontSize * 1.16;
     const widest = Math.max(...lines.map((l) => ctx.measureText(l).width), 0);
     if (totalH <= maxTextH && widest <= maxTextW) break;
     fontSize -= 4;
@@ -451,7 +432,7 @@ export async function renderScrapbookCollage({
   ctx.shadowBlur = 4;
   ctx.shadowOffsetY = 2;
 
-  const lineH = fontSize * 1.18;
+  const lineH = fontSize * 1.16;
   const startY = centerY - ((lines.length - 1) * lineH) / 2;
   for (let i = 0; i < lines.length; i++) {
     ctx.fillText(lines[i], centerX, startY + i * lineH);
@@ -461,12 +442,12 @@ export async function renderScrapbookCollage({
   // 5. Subtle bottom brand tag on the notebook sheet
   if (brandText) {
     ctx.save();
-    const bFontSize = Math.round(24 * scaleY);
+    const bFontSize = Math.round(25 * scaleY);
     ctx.font = `600 ${bFontSize}px "${SUB_FONT}", sans-serif`;
     ctx.fillStyle = '#5c4b3b';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(brandText.toUpperCase(), centerX, 880 * scaleY);
+    ctx.fillText(brandText.toUpperCase(), centerX, 888 * scaleY);
     ctx.restore();
   }
 
