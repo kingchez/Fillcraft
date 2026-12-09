@@ -4,16 +4,16 @@ import path from 'path';
 import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
 import { resolveImageUrl } from '../services/imageFetch.js';
 
-const FONT_DIR = path.join(os.tmpdir(), 'fillcraft-featured-fonts');
+const FONT_DIR = path.join(os.tmpdir(), 'fillcraft-featured-fonts-v2');
 const loadedFonts = new Set();
 
-const DISPLAY_FONT = 'Titan One';
-const BODY_FONT = 'Poppins';
+const DISPLAY_FONT = 'DynaPuff';
+const BODY_FONT = 'Quicksand';
 
 /**
  * Fetches and registers a Google Font into @napi-rs/canvas once per process.
  */
-async function ensureGoogleFont(family, weights = '400;600;700') {
+async function ensureGoogleFont(family, weights = '400;500;600;700') {
   if (!family || loadedFonts.has(family)) return;
   loadedFonts.add(family);
   try {
@@ -97,8 +97,36 @@ export function computeLayout(count, width, height) {
 }
 
 /**
- * Draws a single product image into its cell using "contain" normalization
- * over a blurred ambient backdrop so 100% of the product is always visible.
+ * Samples the average corner color of an image so "contain" padding blends
+ * seamlessly with the product photo's own background (no harsh box or blurry halo).
+ */
+function sampleCornerColor(img) {
+  try {
+    const c = createCanvas(16, 16);
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, 16, 16);
+    const data = g.getImageData(0, 0, 16, 16).data;
+    const corners = [0, 15 * 4, (15 * 16) * 4, (15 * 16 + 15) * 4];
+    let r = 0, gr = 0, b = 0, count = 0;
+    for (const idx of corners) {
+      const a = data[idx + 3];
+      if (a > 20) {
+        r += data[idx];
+        gr += data[idx + 1];
+        b += data[idx + 2];
+        count++;
+      }
+    }
+    if (count === 0) return '#FFFFFF';
+    return `rgb(${Math.round(r / count)}, ${Math.round(gr / count)}, ${Math.round(b / count)})`;
+  } catch {
+    return '#FFFFFF';
+  }
+}
+
+/**
+ * Draws a product image into its cell using seamless "contain" normalization
+ * so 100% of the product is visible with zero cropping and zero visible borders.
  */
 function drawContainedCell(ctx, img, cell) {
   const { x, y, w, h } = cell;
@@ -107,43 +135,23 @@ function drawContainedCell(ctx, img, cell) {
   ctx.rect(x, y, w, h);
   ctx.clip();
 
-  // 1. Ambient blurred cover backdrop
-  ctx.fillStyle = '#141414';
+  // Fill cell with the image's own edge/corner background color for a seamless look
+  ctx.fillStyle = sampleCornerColor(img);
   ctx.fillRect(x, y, w, h);
 
-  const blurW = 36;
-  const blurH = Math.max(20, Math.round((h / w) * blurW));
-  const small = createCanvas(blurW, blurH);
-  const sCtx = small.getContext('2d');
-  const coverScale = Math.max(blurW / img.width, blurH / img.height);
-  const bdw = img.width * coverScale;
-  const bdh = img.height * coverScale;
-  sCtx.drawImage(img, (blurW - bdw) / 2, (blurH - bdh) / 2, bdw, bdh);
-
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(small, x, y, w, h);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-  ctx.fillRect(x, y, w, h);
-
-  // 2. Contain-normalized foreground product (all parts visible, zero cropping)
-  const padRatio = 0.86;
-  const maxW = w * padRatio;
-  const maxH = h * padRatio;
-  const scale = Math.min(maxW / img.width, maxH / img.height);
+  // Contain-normalized foreground product (all parts visible, zero cropping)
+  const scale = Math.min((w * 0.94) / img.width, (h * 0.94) / img.height);
   const dw = img.width * scale;
   const dh = img.height * scale;
   const dx = x + (w - dw) / 2;
   const dy = y + (h - dh) / 2;
 
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-  ctx.shadowBlur = 18;
-  ctx.shadowOffsetY = 6;
   ctx.drawImage(img, dx, dy, dw, dh);
   ctx.restore();
 }
 
 /**
- * Draws a 10-point organic starburst like the Canva corner accents.
+ * Draws a 10-petal organic starburst like the Canva corner accents.
  */
 function drawStarburst(ctx, cx, cy, outerR, innerR, points, color) {
   ctx.save();
@@ -178,7 +186,6 @@ function drawCurvedText(ctx, text, cx, cy, radius, direction, { font, color, let
   const totalWidth = widths.reduce((a, b) => a + b, 0) - letterSpacing;
   const totalAngle = totalWidth / radius;
 
-  // direction: 'up' curves above (cx, cy); 'down' curves below (cx, cy)
   let currentAngle = direction === 'up' ? -Math.PI / 2 - totalAngle / 2 : Math.PI / 2 + totalAngle / 2;
 
   for (let i = 0; i < chars.length; i++) {
@@ -243,7 +250,7 @@ function drawCurvedArrow(ctx, x1, y1, cx, cy, x2, y2, color) {
   ctx.save();
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
-  ctx.lineWidth = 4.5;
+  ctx.lineWidth = 3.5;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
@@ -252,9 +259,8 @@ function drawCurvedArrow(ctx, x1, y1, cx, cy, x2, y2, color) {
   ctx.quadraticCurveTo(cx, cy, x2, y2);
   ctx.stroke();
 
-  // Arrowhead tangent at (x2, y2)
   const angle = Math.atan2(y2 - cy, x2 - cx);
-  const headLen = 14;
+  const headLen = 13;
   ctx.beginPath();
   ctx.moveTo(x2, y2);
   ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
@@ -273,17 +279,16 @@ function drawCellCallout(ctx, cell, name, accentColor, fontFamily) {
   if (!lines.length) return;
 
   const { x, y, w, h, slot } = cell;
-  const fontSize = cell.w < 460 ? 22 : 26;
+  const fontSize = cell.w < 460 ? 23 : 27;
   const lineHeight = fontSize * 1.18;
 
-  // Determine label center, rotation (deg), and curved arrow start/ctrl/end
   let lx, ly, rotDeg, ax1, ay1, acx, acy, ax2, ay2;
 
   switch (slot) {
     case 'topLeft':
       lx = x + w * 0.28;
       ly = y + h * 0.56;
-      rotDeg = -14;
+      rotDeg = -16;
       ax1 = x + w * 0.26;
       ay1 = y + h * 0.36;
       acx = x + w * 0.30;
@@ -304,8 +309,8 @@ function drawCellCallout(ctx, cell, name, accentColor, fontFamily) {
       break;
     case 'topRight':
       lx = x + w * 0.74;
-      ly = y + h * 0.42;
-      rotDeg = 16;
+      ly = y + h * 0.44;
+      rotDeg = 18;
       ax1 = x + w * 0.80;
       ay1 = y + h * 0.62;
       acx = x + w * 0.76;
@@ -326,10 +331,10 @@ function drawCellCallout(ctx, cell, name, accentColor, fontFamily) {
       break;
     case 'bottomMid':
       lx = x + w * 0.50;
-      ly = y + h - 38;
+      ly = y + h - 36;
       rotDeg = 0;
       ax1 = x + w * 0.22;
-      ay1 = y + h - 55;
+      ay1 = y + h - 52;
       acx = x + w * 0.14;
       acy = y + h * 0.62;
       ax2 = x + w * 0.28;
@@ -338,7 +343,7 @@ function drawCellCallout(ctx, cell, name, accentColor, fontFamily) {
     case 'bottomRight':
       lx = x + w * 0.72;
       ly = y + h * 0.58;
-      rotDeg = -12;
+      rotDeg = -14;
       ax1 = x + w * 0.76;
       ay1 = y + h * 0.36;
       acx = x + w * 0.72;
@@ -368,7 +373,7 @@ function drawCellCallout(ctx, cell, name, accentColor, fontFamily) {
       ax2 = x + w * 0.62;
       ay2 = y + h * 0.48;
       break;
-    default: // full
+    default:
       lx = x + w * 0.20;
       ly = y + h * 0.72;
       rotDeg = -8;
@@ -381,20 +386,18 @@ function drawCellCallout(ctx, cell, name, accentColor, fontFamily) {
       break;
   }
 
-  // Draw curved orange arrow
   drawCurvedArrow(ctx, ax1, ay1, acx, acy, ax2, ay2, accentColor);
 
-  // Draw tilted white label
   ctx.save();
   ctx.translate(lx, ly);
   ctx.rotate((rotDeg * Math.PI) / 180);
-  ctx.font = `600 ${fontSize}px "${fontFamily}", sans-serif`;
+  ctx.font = `500 ${fontSize}px "${fontFamily}", sans-serif`;
   ctx.fillStyle = '#FFFFFF';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 2;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 1;
 
   const startY = -((lines.length - 1) * lineHeight) / 2;
   for (let i = 0; i < lines.length; i++) {
@@ -429,12 +432,12 @@ export async function renderFeaturedCollage({
   accentColor = '#FF9457',
   width = 1280,
   height = 720,
-  overlayOpacity = 0.42,
+  overlayOpacity = 0.54,
   stripSizeSuffix = true,
 } = {}) {
   await Promise.all([
-    ensureGoogleFont(DISPLAY_FONT, '400'),
-    ensureGoogleFont(BODY_FONT, '400;600;700'),
+    ensureGoogleFont(DISPLAY_FONT, '700'),
+    ensureGoogleFont(BODY_FONT, '400;500;600'),
   ]);
 
   const activeProducts = products.slice(0, 6);
@@ -450,59 +453,48 @@ export async function renderFeaturedCollage({
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, width, height);
 
-  // 1. Render grid cells with contain-normalized product images
+  // 1. Render grid cells with seamless contain-normalized product images (no border lines)
   const cells = computeLayout(images.length, width, height);
   for (let i = 0; i < cells.length; i++) {
     drawContainedCell(ctx, images[i], cells[i]);
   }
 
-  // 2. Subtle grid dividers
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
-  ctx.lineWidth = 3;
-  for (const cell of cells) {
-    ctx.strokeRect(cell.x, cell.y, cell.w, cell.h);
-  }
-
-  // 3. Unified dark moody overlay so white & orange text pops
+  // 2. Canva-style dark shade on top of all images (matches Canva's 0.55 opacity on #000000)
   ctx.fillStyle = `rgba(0, 0, 0, ${overlayOpacity})`;
   ctx.fillRect(0, 0, width, height);
 
-  // 4. Per-product curved orange arrows & tilted white labels
+  // 3. Per-product curved orange arrows & tilted white labels
   for (let i = 0; i < cells.length; i++) {
     if (activeProducts[i]?.name) {
       drawCellCallout(ctx, cells[i], activeProducts[i].name, accentColor, BODY_FONT);
     }
   }
 
-  // 5. Corner decorative orange starbursts
-  drawStarburst(ctx, 72, 86, 28, 10, 10, accentColor);
-  drawStarburst(ctx, width - 92, height - 84, 32, 11, 10, accentColor);
+  // 4. Corner decorative orange starbursts
+  drawStarburst(ctx, 72, 86, 26, 9, 10, accentColor);
+  drawStarburst(ctx, width - 92, height - 84, 30, 10, 10, accentColor);
 
-  // 6. Centerpiece: Top orange arc + 2-line bold white title + Bottom orange arc
+  // 5. Centerpiece: Top orange arc + 2-line playful white title + Bottom orange arc
   const cx = width / 2;
   drawCurvedText(ctx, topText, cx, 505, 355, 'up', {
-    font: `600 38px "${BODY_FONT}", sans-serif`,
+    font: `500 38px "${BODY_FONT}", sans-serif`,
     color: accentColor,
-    letterSpacing: 5,
+    letterSpacing: 4.5,
   });
 
   const [t1, t2] = splitTitle(title, titleLine1, titleLine2);
   ctx.save();
-  ctx.font = `400 96px "${DISPLAY_FONT}", sans-serif`;
+  ctx.font = `700 98px "${DISPLAY_FONT}", sans-serif`;
   ctx.fillStyle = '#FFFFFF';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-  ctx.shadowBlur = 18;
-  ctx.shadowOffsetY = 4;
 
   if (t2) {
-    // Auto-scale down slightly if either line is very wide
     const maxLineW = 540;
     const widest = Math.max(ctx.measureText(t1).width, ctx.measureText(t2).width);
     if (widest > maxLineW) {
-      const scaled = Math.max(54, Math.floor(96 * (maxLineW / widest)));
-      ctx.font = `400 ${scaled}px "${DISPLAY_FONT}", sans-serif`;
+      const scaled = Math.max(54, Math.floor(98 * (maxLineW / widest)));
+      ctx.font = `700 ${scaled}px "${DISPLAY_FONT}", sans-serif`;
     }
     ctx.fillText(t1, cx, 298);
     ctx.fillText(t2, cx, 404);
@@ -512,18 +504,18 @@ export async function renderFeaturedCollage({
   ctx.restore();
 
   drawCurvedText(ctx, bottomText, cx, 195, 335, 'down', {
-    font: `600 28px "${BODY_FONT}", sans-serif`,
+    font: `500 28px "${BODY_FONT}", sans-serif`,
     color: accentColor,
-    letterSpacing: 4,
+    letterSpacing: 3.5,
   });
 
-  // 7. Bottom-center white brand pill with orange border
+  // 6. Bottom-center white brand pill with orange border
   if (brandText) {
     ctx.save();
-    ctx.font = `600 22px "${BODY_FONT}", sans-serif`;
+    ctx.font = `500 21px "${BODY_FONT}", sans-serif`;
     const textW = ctx.measureText(brandText).width;
     const pillW = Math.max(176, textW + 48);
-    const pillH = 40;
+    const pillH = 39;
     const px = cx - pillW / 2;
     const py = height - 110;
     const radius = pillH / 2;
@@ -532,7 +524,7 @@ export async function renderFeaturedCollage({
     ctx.roundRect(px, py, pillW, pillH, radius);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2;
     ctx.strokeStyle = accentColor;
     ctx.stroke();
 
