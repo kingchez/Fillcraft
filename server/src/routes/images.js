@@ -1,5 +1,5 @@
 import { resolveImageUrl } from '../services/imageFetch.js';
-import { normalizeProductImage } from '../render/imageUtils.js';
+import { normalizeProductImage, normalizeImageFormat } from '../render/imageUtils.js';
 import { renderScrapbookCollage } from '../render/scrapbookCollage.js';
 
 function parseProducts(body) {
@@ -30,6 +30,8 @@ export default async function imagesRoutes(app) {
       max_content_ratio = 0.98,
       strip_size_suffix = true,
       fit = 'contain',
+      format = 'png',
+      quality,
     } = req.body || {};
 
     if (!image_url) {
@@ -38,6 +40,7 @@ export default async function imagesRoutes(app) {
 
     try {
       const sourceBuffer = await resolveImageUrl(image_url, strip_size_suffix);
+      const { format: fmt, contentType } = normalizeImageFormat(format);
       const output = await normalizeProductImage(sourceBuffer, {
         canvasSize: canvas_size,
         canvasWidth: canvas_width,
@@ -45,8 +48,10 @@ export default async function imagesRoutes(app) {
         backgroundColor: background_color,
         maxContentRatio: max_content_ratio,
         fit,
+        format: fmt,
+        quality,
       });
-      reply.header('Content-Type', 'image/png');
+      reply.header('Content-Type', contentType);
       return reply.send(output);
     } catch (err) {
       req.log.error(err);
@@ -63,6 +68,7 @@ export default async function imagesRoutes(app) {
     }
 
     try {
+      const { format: fmt, contentType } = normalizeImageFormat(body.format);
       const output = await renderScrapbookCollage({
         products,
         title: body.title,
@@ -70,8 +76,10 @@ export default async function imagesRoutes(app) {
         width: Number(body.width) || 1280,
         height: Number(body.height) || 720,
         stripSizeSuffix: body.strip_size_suffix !== false,
+        format: fmt,
+        quality: body.quality,
       });
-      reply.header('Content-Type', 'image/png');
+      reply.header('Content-Type', contentType);
       return reply.send(output);
     } catch (err) {
       req.log.error(err);

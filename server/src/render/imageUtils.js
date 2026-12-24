@@ -9,6 +9,26 @@ export function registerFont(filePath, family) {
   GlobalFonts.registerFromPath(filePath, family);
 }
 
+export function normalizeImageFormat(format = 'png') {
+  const f = String(format || 'png').toLowerCase().trim();
+  if (f === 'jpg' || f === 'jpeg') return { format: 'jpeg', contentType: 'image/jpeg' };
+  if (f === 'webp') return { format: 'webp', contentType: 'image/webp' };
+  return { format: 'png', contentType: 'image/png' };
+}
+
+export async function encodeCanvas(canvas, format = 'png', quality) {
+  const { format: fmt } = normalizeImageFormat(format);
+  if (fmt === 'jpeg') {
+    const q = Math.min(100, Math.max(1, Number(quality) || 85));
+    return canvas.encode('jpeg', q);
+  }
+  if (fmt === 'webp') {
+    const q = Math.min(100, Math.max(1, Number(quality) || 82));
+    return canvas.encode('webp', q);
+  }
+  return canvas.encode('png');
+}
+
 /**
  * Normalizes an image onto a target canvas.
  * Supports:
@@ -18,6 +38,8 @@ export function registerFont(filePath, family) {
  *   - 'cover': scales to fill canvas edge-to-edge with centered crop
  *   - 'full_width': preserves 100% of horizontal image width (top-aligned, zero left/right cut-off)
  *                   with a blurred dark backdrop filling the bottom area where template gradients sit
+ * - format: 'png' (default), 'jpeg' / 'jpg', or 'webp'
+ * - quality: 1-100 for jpeg/webp (defaults: 85 for jpeg, 82 for webp)
  */
 export async function normalizeProductImage(
   buffer,
@@ -28,6 +50,8 @@ export async function normalizeProductImage(
     backgroundColor = '#FFFFFF',
     maxContentRatio = 0.98,
     fit = 'contain',
+    format = 'png',
+    quality,
   } = {}
 ) {
   const width = Number(canvasWidth) || Number(canvasSize) || 1000;
@@ -86,7 +110,7 @@ export async function normalizeProductImage(
       ctx.drawImage(img, dx, 0, dw, dh);
     }
 
-    return canvas.encode('png');
+    return encodeCanvas(canvas, format, quality);
   }
 
   ctx.fillStyle = backgroundColor;
@@ -110,5 +134,5 @@ export async function normalizeProductImage(
     ctx.drawImage(img, dx, dy, dw, dh);
   }
 
-  return canvas.encode('png');
+  return encodeCanvas(canvas, format, quality);
 }

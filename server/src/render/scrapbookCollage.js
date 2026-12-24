@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
 import { resolveImageUrl } from '../services/imageFetch.js';
+import { encodeCanvas } from './imageUtils.js';
 
 const FONT_DIR = path.join(os.tmpdir(), 'fillcraft-scrapbook-fonts');
 const loadedFonts = new Set();
@@ -366,7 +367,7 @@ function wrapCenterTitle(ctx, text, maxWidth, maxLines = 4) {
 
 /**
  * Renders the Canva-inspired Beige Brown Refined Scrapbook Collage (DAHdPbPhiHg)
- * as a static PNG image for 1..6+ products (defaulting to 6 random picks when >6).
+ * as a static PNG/JPEG/WebP image for 1..6+ products (defaulting to 6 random picks when >6).
  */
 export async function renderScrapbookCollage({
   products = [],
@@ -375,6 +376,8 @@ export async function renderScrapbookCollage({
   width = 1280,
   height = 720,
   stripSizeSuffix = true,
+  format = 'png',
+  quality,
 } = {}) {
   await Promise.all([
     ensureGoogleFont(SCRIPT_FONT, '400'),
@@ -451,5 +454,5 @@ export async function renderScrapbookCollage({
     ctx.restore();
   }
 
-  return canvas.encode('png');
+  return encodeCanvas(canvas, format, quality);
 }
